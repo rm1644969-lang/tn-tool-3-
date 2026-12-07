@@ -80,6 +80,13 @@
       <button class="btn-green" onclick="saveVideoUrl()">Save Video URL</button>
     </div>
 
+    <div class="bar">
+      <input id="addUid" type="text" placeholder="Manual Add: Binance UID" style="min-width:150px" />
+      <input id="addWa" type="text" placeholder="WhatsApp Number" style="min-width:150px" />
+      <input id="addDays" type="number" value="30" style="max-width:90px;min-width:70px" />
+      <button class="btn-green" onclick="manualAddUser()">Add &amp; Approve</button>
+    </div>
+
     <div class="stats">
       <div class="stat"><div class="k">Total Users</div><div class="v" id="sTotal">0</div></div>
       <div class="stat"><div class="k">Pending</div><div class="v" id="sPending" style="color:var(--gold)">0</div></div>
@@ -98,7 +105,8 @@
         <thead>
           <tr>
             <th>Binance UID</th>
-            <th>Gmail (Drive Access)</th>
+            <th>WhatsApp</th>
+            <th>Device ID</th>
             <th>Status</th>
             <th>Balance / Days Left</th>
             <th>Txn ID</th>
@@ -107,7 +115,7 @@
           </tr>
         </thead>
         <tbody id="rows">
-          <tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px;">Loading...</td></tr>
+          <tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px;">Loading...</td></tr>
         </tbody>
       </table>
     </div>
@@ -263,7 +271,7 @@
       });
 
       if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px;">No matching users.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px;">No matching users.</td></tr>';
         return;
       }
 
@@ -275,15 +283,18 @@
         const st = u.status || 'pending';
         const badgeClass = st === 'approved' ? 'b-approved' : (st === 'blocked' ? 'b-blocked' : 'b-pending');
         const tr = document.createElement('tr');
+        const contact = u.whatsapp || u.email || '-';
         tr.innerHTML = `
           <td><b>${esc(u.uid || uid)}</b></td>
-          <td>${esc(u.email || '-')} <button class="btn-dark" style="padding:2px 6px;font-size:11px;margin-left:4px" onclick="copyTxt('${esc(u.email || '')}')">Copy</button></td>
+          <td>${esc(contact)} <button class="btn-dark" style="padding:2px 6px;font-size:11px;margin-left:4px" onclick="copyTxt('${esc(contact)}')">Copy</button></td>
+          <td>${esc(u.deviceId || 'Any')}</td>
           <td><span class="badge ${badgeClass}">${esc(st.toUpperCase())}</span></td>
           <td>$${rem.dollars} (${rem.days} days)</td>
           <td>${esc(u.txnId || '-')}</td>
           <td>${esc((u.submittedAt || '').slice(0, 16).replace('T', ' '))}</td>
           <td class="actions">
             <button class="btn-green" onclick="approve('${esc(uid)}', 30)">Approve $3 (30d)</button>
+            <button class="btn-dark" onclick="resetDevice('${esc(uid)}')">Reset PC</button>
             <button class="btn-gold" onclick="setStatus('${esc(uid)}', 'blocked')">Block</button>
             <button class="btn-red" onclick="delUser('${esc(uid)}')">Delete</button>
           </td>
@@ -305,6 +316,41 @@
           expiresAt: exp.toISOString()
         })
       });
+      loadUsers();
+    }
+
+    async function resetDevice(uid) {
+      await fetch(baseUrl() + '/users/' + encodeURIComponent(uid) + '.json', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId: '' })
+      });
+      loadUsers();
+    }
+
+    async function manualAddUser() {
+      const uid = document.getElementById('addUid').value.trim();
+      const wa = document.getElementById('addWa').value.trim();
+      const days = parseInt(document.getElementById('addDays').value || '30', 10);
+      if (!uid) return alert('Enter Binance UID');
+      const now = new Date();
+      const exp = new Date(now.getTime() + days * 86400000);
+      await fetch(baseUrl() + '/users/' + encodeURIComponent(uid) + '.json', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uid,
+          whatsapp: wa || '-',
+          email: wa || '-',
+          status: 'approved',
+          planUsd: 3.0,
+          submittedAt: now.toISOString(),
+          approvedAt: now.toISOString(),
+          expiresAt: exp.toISOString()
+        })
+      });
+      document.getElementById('addUid').value = '';
+      document.getElementById('addWa').value = '';
       loadUsers();
     }
 
